@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite it as below."
+title: "swan-lake-analysis: Score-aligned pose analysis of Swan Lake solos (MediaPipe + DTW)"
+type: software
+authors:
+  # TODO: replace with real names, affiliations and ORCID iDs
+  - family-names: "TO COMPLETE"
+    given-names: "TO COMPLETE"
+    # affiliation: ""
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+repository-code: "https://github.com/Sonny20230603/swan-lake-pose-analysis"
+abstract: >-
+  Measure-level analysis of ballet performance from ordinary video: soundtracks are aligned
+  to a score reference with chroma-onset dynamic time warping (DTW), body landmarks are
+  estimated with MediaPipe Pose, and kinematic measures and candidate step labels are
+  aggregated per musical measure. Demonstrated on three performances of the Act II swan solo
+  (No. 13, Moderato assai) from Tchaikovsky's Swan Lake.
+keywords:
+  - ballet
+  - pose-estimation
+  - mediapipe
+  - dynamic-time-warping
+  - music-information-retrieval
+  - dance-analysis
+  - swan-lake
+# doi: "10.5281/zenodo.XXXXXXX"   # add after the first Zenodo release
+# version: "1.0.0"
+# date-released: "YYYY-MM-DD"

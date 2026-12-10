@@ -1,0 +1,214 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dana Ballet Analysis</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4f0;color:#282824;font:16px/1.55 "Malgun Gothic",sans-serif}main{max-width:1160px;margin:auto;padding:32px 4%}header{border-bottom:2px solid #323b35;margin-bottom:22px}h1{font-family:Georgia,serif;font-size:clamp(28px,4vw,46px);margin:4px 0 18px}h2{font-size:18px;margin:0 0 12px}#drop{border:2px dashed #9ba99f;border-radius:10px;padding:20px;text-align:center;background:#edf1ec}#drop.over{background:#d4e5d7}button,select{font:inherit;padding:8px 14px;margin:4px;border:1px solid #a6aea8;border-radius:6px;background:white;cursor:pointer}button:disabled{opacity:.5}#run{background:#245745;color:white}section{padding:18px;background:white;border-radius:10px;margin-top:14px;min-width:0}article{display:grid;grid-template-columns:3fr 2fr;gap:14px}video{width:100%;background:#18201c;max-height:440px;min-height:200px}#logs{height:260px;overflow:auto;font:14px/1.7 monospace;white-space:pre-wrap}progress,canvas{width:100%}canvas{height:96px;background:#f0f3ee}#rows{max-height:240px;overflow:auto}#rows button{display:block;width:98%;text-align:left}select{max-width:90%}small{color:#476456}@media(max-width:740px){article{grid-template-columns:1fr}#logs{height:140px}}#stage{position:relative}#stage video{display:block;object-fit:contain}#pose{position:absolute;inset:0;width:100%;height:100%;background:transparent;pointer-events:none}#references{margin:16px 0}#references ul{padding-left:1.3em;margin:0 0 8px}#references li+li{margin-top:4px}#references a{color:#245745}.mean-scroll{overflow:auto;max-height:320px}#means table{border-collapse:collapse;font-variant-numeric:tabular-nums}#means td,#means th{padding:4px 12px;text-align:right;border-bottom:1px solid #dae0dc}#means th{position:sticky;top:0;background:#edf1ec}#means tr>:first-child{text-align:left}</style>
+<main><header><small>Dana Studio / AnnChor</small><h1>Ballet Movement Analysis</h1></header>
+
+<div id="drop">Drop video files here<br><button id="pick">Choose video</button><button id="openFolder">Open folder</button><input hidden id="files" type="file" accept="video/*,.mkv,.avi" multiple><input hidden id="folder" type="file" webkitdirectory multiple></div>
+<section><label>YouTube URL <input id="ytUrl" type="url" placeholder="https://youtu.be/…" style="width:min(65%,32em);padding:8px"></label><button id="ytLoad">Load video</button><span id="ytStatus" role="status"></span></section><section><label>Video <select id="list"><option>Select a video</option></select></label><fieldset id="thresholds"><legend>Pose detection confidence</legend><label><input type="checkbox" name="threshold" value="0.1">0.1</label> <label><input type="checkbox" name="threshold" value="0.2">0.2</label> <label><input type="checkbox" name="threshold" value="0.3">0.3</label> <label><input type="checkbox" name="threshold" value="0.4">0.4</label> <label><input type="checkbox" name="threshold" value="0.5" checked>0.5</label> <label><input type="checkbox" name="threshold" value="0.6">0.6</label> <label><input type="checkbox" name="threshold" value="0.7">0.7</label> <label><input type="checkbox" name="threshold" value="0.8">0.8</label> <label><input type="checkbox" name="threshold" value="0.9">0.9</label></fieldset><button id="run" disabled>Start analysis</button><progress id="progress" max="100" value="0"></progress></section>
+<article><section><h2>Video preview</h2><label><input id="showPose" type="checkbox" checked> Show pose overlay</label><div id="stage"><video id="player" controls></video><canvas id="pose" aria-hidden="true"></canvas></div></section><section><h2>Analysis log</h2><div id="logs" role="log"></div></section></article>
+<section><h2>Movement timeline <button id="save" disabled>Export CSV</button></h2><small>Select a segment to review its movement and landmark averages.</small><canvas id="chart"></canvas><div id="rows"></div>
+<div id="means" hidden><h3 id="meansTitle"></h3><div class="mean-scroll"><table><thead><tr><th>Landmark</th><th>Mean x</th><th>Mean y</th><th>Mean visibility</th><th>Samples</th></tr></thead><tbody id="meanRows"></tbody></table></div></div></section>
+<footer>
+<section id="references" aria-labelledby="references-title">
+  <h2 id="references-title">References</h2>
+  <ul>
+    <li><a href="https://github.com/dvanderhaar/UJAnnChor">AnnChor dataset and annotation guide</a> — The app compares poses with reference examples from 11 ballet movement classes. The clips and annotation guide are in the repository’s <em>Annotation Files</em> folder.</li>
+    <li><a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker">MediaPipe Pose Landmarker</a> — Model documentation for the 33 body landmarks used in the video overlay.</li>
+    <li><a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/python">Pose Landmarker for Python</a> — Video inference and the minimum pose detection confidence setting used by the analyzer.</li>
+    <li><a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> — The library used to load videos from YouTube links.</li>
+  </ul>
+  <small>AnnChor reference data license: <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.</small>
+</section>
+<small>Reference clips · UJAnnChor · CC BY-NC-SA 4.0</small></footer></main>
+<script>
+const el=id=>document.getElementById(id);
+const list=el('list'),player=el('player'),chart=el('chart'),logs=el('logs'),rows=el('rows');
+let videos=[],url='',segments=[],duration=0,busy=false;
+function log(s){const line=document.createElement('div');line.textContent=s;logs.append(line);logs.scrollTop=logs.scrollHeight}
+function stamp(t){return Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0')}
+function color(label){let h=0;for(const c of label)h=h*31+c.charCodeAt(0)|0;return ['Collecting poses','No matching reference','Pose unavailable'].includes(label)?'#aab3ac':'hsl('+Math.abs(h%360)+' 45% 51%)'}
+function draw(){const w=chart.width=chart.clientWidth*devicePixelRatio,h=chart.height=96*devicePixelRatio,c=chart.getContext('2d');if(!duration)return;
+for(const s of segments){c.fillStyle=color(s.label);c.fillRect(s.start/duration*w,(12/96+(s.person-1)*.55/activeSegments.size)*h,Math.max(1,(s.end-s.start)/duration*w),h*.55/activeSegments.size)}
+c.fillStyle='#243e35';c.font=12*devicePixelRatio+'px sans-serif';c.fillText('0:00',0,h*.9);c.textAlign='right';c.fillText(stamp(duration),w,h*.9);
+c.fillRect(player.currentTime/duration*w,0,2,h*.7)}
+const activeSegments = new Map();
+function reset(){activeSegments.clear();selectedSegment=null;el('means').hidden=true;samples.length=0;drawPose();el('save').disabled=true;segments=[];duration=0;logs.replaceChildren();rows.replaceChildren();el('progress').value=0;draw()}
+function select(){reset();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(videos[list.selectedIndex]);player.src=url;el('run').disabled=false}
+function load(items){if(busy)return;const found=Array.from(items).filter(f=>/\.(mp4|mov|webm|mkv|avi|m4v|mpg|mpeg)$/i.test(f.name));if(!found.length){log('No supported video files found.');return}
+videos=found;list.replaceChildren(...videos.map(f=>new Option(f.webkitRelativePath||f.name)));select()}
+el('ytLoad').onclick=async()=>{
+    const field=el('ytUrl');
+    if(busy || !field.reportValidity())return;
+    if(!field.value.trim()){field.focus();return}
+    const controls=['ytLoad','ytUrl','pick','openFolder','list','run'];
+    const previous=controls.map(id=>el(id).disabled);
+    busy=true;
+    controls.forEach(id=>el(id).disabled=true);
+    el('ytStatus').textContent='Fetching video…';
+    let file;
+    try{
+        const response=await fetch('/youtube',{method:'POST',headers:{'X-Dana':'1'},body:field.value.trim()});
+        if(!response.ok)throw Error((await response.json()).error);
+        file=new File([await response.blob()], 'YouTube_'+response.headers.get('X-Video-Id')+'.mp4',{type:'video/mp4'});
+        el('ytStatus').textContent='Video ready. Choose a confidence level and start analysis.';
+    }catch(error){el('ytStatus').textContent='Could not load video: '+error.message}
+    finally{busy=false;controls.forEach((id,i)=>el(id).disabled=previous[i])}
+    if(file)load([file]);
+};
+el('pick').onclick=()=>el('files').click();el('openFolder').onclick=()=>el('folder').click();
+for(const id of ['files','folder'])el(id).onchange=e=>{load(e.target.files);e.target.value=''};
+el('drop').ondragover=e=>{e.preventDefault();el('drop').classList.add('over')};el('drop').ondragleave=()=>el('drop').classList.remove('over');el('drop').ondrop=e=>{e.preventDefault();el('drop').classList.remove('over');load(e.dataTransfer.files)};
+list.onchange=select;player.ontimeupdate=draw;window.onresize=draw;
+chart.onclick=e=>{if(duration)player.currentTime=e.offsetX/chart.clientWidth*duration};
+function receive(r){if(r.error)throw Error(r.error);if(r.message){log(r.message);return}if(r.done){el('save').disabled=segments.length===0;el('progress').value=100;log('Analysis complete');return}
+duration=Math.max(r.duration,r.time);
+el('progress').value=duration?100*r.time/duration:0;
+if(r.empty){draw();return}
+const person=r.person ?? 1;
+let s=activeSegments.get(person);
+if(r.change || !s){
+    const b=document.createElement('button');
+    b.style.borderLeft='6px solid '+color(r.label);
+    rows.append(b);
+    s={person,start:r.time,end:r.time,label:r.label,button:b,totals:[]};
+    const preview=document.createElement('canvas');
+    preview.width=preview.height=64;
+    preview.style.cssText='display:inline-block;width:44px;height:44px;vertical-align:middle';
+    preview.setAttribute('role','img');
+    preview.setAttribute('aria-label','No visible landmarks');
+    preview.title='No visible landmarks';
+    const context=preview.getContext('2d');
+    context.fillStyle='#68766f';context.fillRect(24,31,16,2);
+    b.append(document.createTextNode(''),preview);
+    s.preview=preview;
+    activeSegments.set(person,s);
+    segments.push(s);
+    b.onclick=()=>{player.currentTime=s.start;showMeans(s)};
+    log(stamp(r.time)+'  P'+person+' · '+r.label);
+}
+samples.push({time:r.time,points:r.landmarks||[],segment:s});
+if(Math.abs(player.currentTime-r.time)<.2)drawPose();
+for (const [i, point] of (r.landmarks || []).entries()) {
+    if (point?.length !== 3 || !point.every(Number.isFinite)) continue;
+    const total = s.totals[i] ??= {sum:[0,0,0], count:0};
+    point.forEach((value, axis) => total.sum[axis] += value);
+    total.count++;
+}
+s.end=Math.min(duration,r.time+1/12);
+s.button.firstChild.textContent=stamp(s.start)+' – '+stamp(s.end)+'   P'+person+' · '+s.label+'  ';
+if (!s.hasPreview && r.landmarks?.length) s.hasPreview=drawTimelinePose(s.preview,r.landmarks);
+if(selectedSegment===s)showMeans(s);draw()}
+
+function drawTimelinePose(canvas, landmarks) {
+    const aspect = player.videoWidth && player.videoHeight ? player.videoWidth/player.videoHeight : 1;
+    const points = landmarks.map(([x,y,v]) => v >= visibilityThreshold && Number.isFinite(x+y) ? [x*aspect,y] : null);
+    const visible = points.filter(Boolean);
+    if (visible.length < 2) return false;
+    const xs=visible.map(p=>p[0]), ys=visible.map(p=>p[1]);
+    const left=Math.min(...xs), top=Math.min(...ys);
+    const w=Math.max(...xs)-left, h=Math.max(...ys)-top;
+    const scale=54/Math.max(w,h,.001);
+    const projected=points.map(p=>p && [32+(p[0]-left-w/2)*scale,32+(p[1]-top-h/2)*scale]);
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,64,64);
+    ctx.strokeStyle='#236b54';ctx.lineWidth=2;
+    for (const [a,b] of edges) {
+        if (!projected[a] || !projected[b]) continue;
+        ctx.beginPath();ctx.moveTo(...projected[a]);ctx.lineTo(...projected[b]);ctx.stroke();
+    }
+    ctx.fillStyle='#203c33';
+    for (const pt of projected) {
+        if (pt) {ctx.beginPath();ctx.arc(...pt,1.7,0,2*Math.PI);ctx.fill()}
+    }
+    canvas.title='First visible pose in this segment';
+    canvas.setAttribute('aria-label',canvas.title);
+    return true;
+}
+el('run').onclick=async()=>{busy=true;reset();for(const id of ['ytLoad','ytUrl','pick','openFolder','run','list','thresholds'])el(id).disabled=true;
+try{log('Sending video to the local analyzer…');const res=await fetch('/analyze',{method:'POST',headers:{'X-Dana':'1','X-Detection-Confidence':document.querySelector('input[name="threshold"]:checked').value},body:videos[list.selectedIndex]});if(!res.ok)throw Error('Server response '+res.status);
+const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buffer='',finished=false;
+while(true){const {done,value}=await reader.read();if(done)break;buffer+=value;const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){const event=JSON.parse(line);receive(event);if(event.done)finished=true}}
+if(!finished)throw Error('Analysis connection interrupted.')}catch(e){log('Error: '+e.message)}finally{busy=false;for(const id of ['ytLoad','ytUrl','pick','openFolder','run','list','thresholds'])el(id).disabled=false}};
+const names = [
+        'nose','left_eye_inner','left_eye','left_eye_outer','right_eye_inner','right_eye','right_eye_outer',
+        'left_ear','right_ear','mouth_left','mouth_right','left_shoulder','right_shoulder',
+        'left_elbow','right_elbow','left_wrist','right_wrist','left_pinky','right_pinky',
+        'left_index','right_index','left_thumb','right_thumb','left_hip','right_hip',
+        'left_knee','right_knee','left_ankle','right_ankle','left_heel','right_heel','left_foot_index','right_foot_index'
+    ];
+let selectedSegment = null;
+function showMeans(segment) {
+    selectedSegment = segment;
+    const panel = el('means');
+    panel.hidden = false;
+    el('meansTitle').textContent = 'Landmark averages · P' + segment.person + ' · ' + segment.label + ' · ' + stamp(segment.start) + ' – ' + stamp(segment.end) + ' (' + (segment.end - segment.start).toFixed(2) + ' s)';
+    const body = el('meanRows');
+    body.replaceChildren();
+    for (let i = 0; i < names.length; i++) {
+        const row = body.insertRow();
+        const total = segment.totals[i];
+        const count = total?.count ?? 0;
+        const values = total ? total.sum.map(n => (n / count).toFixed(3)) : ['—','—','—'];
+        for (const value of [names[i].replaceAll('_',' '), ...values, count]) row.insertCell().textContent = value;
+    }
+}
+el('save').onclick = () => {
+    const columns = names.flatMap(name => ['x','y','visibility'].map(field => name + '_' + field));
+    const lines = [['Start (s)','End (s)','Movement candidate','Sample time (s)','Person ID',...columns].join(',')];
+    for (const sample of samples) {
+        const segment = sample.segment;
+        const label = '"' + segment.label.replaceAll('"', '""') + '"';
+        const values = names.flatMap((name, i) => sample.points[i] ?? ['', '', '']);
+        lines.push([segment.start.toFixed(3), segment.end.toFixed(3), label, sample.time.toFixed(3), segment.person, ...values].join(','));
+    }
+    const csv = new Blob(['\uFEFF', lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(csv);
+    link.download = videos[list.selectedIndex].name.replace(/\.[^.]+$/, '') + '_movements.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
+const samples=[];
+const overlay=el('pose');
+const edges=[[0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[17,19],[12,14],[14,16],[16,18],[16,20],[16,22],[18,20],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[29,31],[27,31],[24,26],[26,28],[28,30],[30,32],[28,32]];
+function drawPose(time=player.currentTime){
+    const width=player.clientWidth,height=player.clientHeight,ratio=devicePixelRatio;
+    if(overlay.width!==Math.round(width*ratio)||overlay.height!==Math.round(height*ratio)){
+        overlay.width=Math.round(width*ratio); overlay.height=Math.round(height*ratio);
+    }
+    const ctx=overlay.getContext('2d');
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    ctx.clearRect(0,0,width,height);
+    if(!el('showPose').checked||!player.videoWidth||!samples.length)return;
+    let lo=0,hi=samples.length;
+    while(lo<hi){const mid=Math.floor((lo+hi)/2);if(samples[mid].time<=time+.001)lo=mid+1;else hi=mid}
+    const sample=samples[lo-1];
+    if(!sample||time-sample.time>.2)return;
+    const scale=Math.min(width/player.videoWidth,height/player.videoHeight);
+    const w=player.videoWidth*scale,h=player.videoHeight*scale;
+    for(let i=lo-1;i>=0 && samples[i].time===sample.time;i--){
+    const person=samples[i].segment.person;
+    const points=samples[i].points.map(([x,y,v])=>v>=visibilityThreshold?[(width-w)/2+x*w,(height-h)/2+y*h]:null);
+    ctx.lineWidth=2;ctx.strokeStyle='hsl('+person*137.5+' 95% 60%)';
+    for(const [a,b] of edges){if(points[a]&&points[b]){ctx.beginPath();ctx.moveTo(...points[a]);ctx.lineTo(...points[b]);ctx.stroke()}}
+    const anchor=points.find(Boolean);
+    if(anchor){ctx.font='bold 16px sans-serif';ctx.fillStyle='white';ctx.strokeStyle='black';ctx.strokeText('P'+person,anchor[0],anchor[1]-6);ctx.fillText('P'+person,anchor[0],anchor[1]-6)}
+    ctx.fillStyle='#ffe36b';ctx.strokeStyle='#302716';ctx.lineWidth=1;
+    for(const pt of points){if(pt){ctx.beginPath();ctx.arc(...pt,3,0,2*Math.PI);ctx.fill();ctx.stroke()}}
+    }
+}
+const visibilityThreshold=.3;
+el('thresholds').addEventListener('change',event=>{
+    for(const box of el('thresholds').querySelectorAll('input'))box.checked=box===event.target;
+});
+el('showPose').onchange=()=>drawPose();
+new ResizeObserver(()=>drawPose()).observe(player);
+for(const event of ['seeked','timeupdate','loadedmetadata'])player.addEventListener(event,()=>drawPose());
+if(player.requestVideoFrameCallback){
+    function frame(now,meta){drawPose(meta.mediaTime);player.requestVideoFrameCallback(frame)}
+    player.requestVideoFrameCallback(frame);
+}
+</script></html>
+
+
+

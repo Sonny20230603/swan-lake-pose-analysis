@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+
+# Video files are not redistributed (copyright). See README "Source recordings".
+*.mp4
+*.mov
+*.mkv
