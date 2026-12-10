@@ -17,7 +17,6 @@ Video files (source recordings and the score-sync result videos) are **not redis
 | ID | Performance | Source | Passage |
 |---|---|---|---|
 | P1 (solo1) | Bourmeister production (1953; Act II after Ivanov), Svetlana Zakharova, Ballet of the Teatro alla Scala, 2004 | TDK video release DVWW-BLSL; analysed copy: https://www.youtube.com/watch?v=6LKyWPmtX7Y&t=3960s | Act II No. 13-II, Moderato assai (50 measures); clip 1:06:00–1:08:28 (music 12.23–144.30 s into the clip) |
-| P2 (windsor_solo2) | Matthew Bourne's *Swan Lake*, Richard Winsor, Sadler's Wells, 2011 | Official film (dir. Ross MacGibbon, 2012) (TO COMPLETE: YouTube URL if that copy was used) | Same passage; clip starts in measure 2 |
 | P3 (fancam_solo2) | Same Bourne production, Max Westwell, New Wimbledon Theatre, 20 April 2019 | Audience recording, https://www.youtube.com/watch?v=J10I_w7u01I&t=1204s | From 20:04 |
 | Score reference | London Symphony Orchestra with scrolling full score | https://www.youtube.com/watch?v=Qlz8GXj6sn4 | No. 13-II at 1:03:27–1:05:06 |
 
